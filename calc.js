@@ -300,6 +300,15 @@
     const livingRetire = D.retireLivingMid[a.retireLiving || 'r20'] || 20;
     // 老後：希望の月額は世帯の額として、結婚後の分担割合をかけた本人負担分から本人の年金を引く。介護は本人分
     const retireShare = couple ? shareVal : 1;
+    // 配偶者の年金（2026-12-23 光さん「Bで」）：それまで「希望×分担−自分の年金」で、分担が「ほぼ自分が全部」の人は配偶者の年金が0の扱いだった。
+    //   世帯の不足＝希望（世帯）−自分の年金−配偶者の年金。その不足を分担で割る。
+    //   配偶者の年収：設問「パートナーの年収」の回答（帯の中央）。「300万未満」は基礎年金だけ（扶養内・自営などで厚生年金が少ない場合があるため、多めに見ない）。
+    //   「わからない」・未回答（これから結婚する人を含む）は、家計の分担から推定＝自分の年収×（相手の割合÷自分の割合）。半々なら自分と同じ・「ほぼ自分が全部」なら0（基礎年金だけ）
+    const spouseAns = { '300万未満': 0, '300〜499万': 400, '500〜699万': 600, '700〜999万': 850, '1,000万以上': 1100 }[a.partnerIncome];
+    const spouseBasis = !couple ? 'none' : (spouseAns != null ? 'answer' : 'share');
+    const spouseIncome = !couple ? 0 : (spouseAns != null ? spouseAns : incomeNow * (1 - shareVal) / shareVal);
+    const spousePension = couple ? Math.round((Math.min(780, spouseIncome) * 0.005481 * 40 / 12 + 7.06) * pensionLevel * 10) / 10 : 0;
+    const retireShortMonthly = couple ? Math.max(0, livingRetire - pension - spousePension) * retireShare : Math.max(0, livingRetire - pension);   // 老後の毎月の不足（自分の負担分）
     const loanAfter65Own = ownerLoan ? Math.round(Math.max(0, loanEndAge - 65) * ownLoanYear * retireShare) : 0;   // 今の持ち家：65歳より先に残るローン（完済予定年齢まで・分担後）
     const loanAfter65New = a.homeWish === 'yes' ? Math.round(Math.max(0, homeLoanEnd - Math.max(65, homeYear)) * loanYearHH * retireShare) : 0;   // これから買う家：65歳より先に残るローン（2026-12-23・それまで65歳で消えていた）
     const loanAfter65 = loanAfter65Own + loanAfter65New;
@@ -319,12 +328,12 @@
     // 65歳より先も働く人（「70歳まで」）：65〜69歳の手取りを、老後に必要な額から引く
     let workAfter65 = 0; for (let y = 65; y < workLate; y++) workAfter65 += incomeAt(y) * NET;
     workAfter65 = Math.round(workAfter65);
-    const retireNeed = Math.max(0, Math.round(Math.max(0, livingRetire * retireShare - pension) * 12 * 25 + D.careCost + loanAfter65 + retireHousing + after65Big) - workAfter65);
+    const retireNeed = Math.max(0, Math.round(retireShortMonthly * 12 * 25 + D.careCost + loanAfter65 + retireHousing + after65Big) - workAfter65);
     const gap = at65 - retireNeed;
     const verdict = gap >= 300 ? 'ok' : gap >= -300 ? 'tight' : 'short';
     const bigHH = marryHH + birthHH + eduTotalHH + homeUpHH + carBuyYears.length * carPrice + Math.round(tripHHPaid) + Math.round(hobbyYear * yearsTo65);
 
-    return { ownerLoan, loanEndAge, ownLoanYear, loanAfter65, retireHousing, retireHousingYear, upkeepYear: (owner ? upkeepYear : 0), undecided, savingYear: savingNow, jobChange: jobMoves, jobYear, jobAssumed: jobAssumed && jobMoves, severancePre, severancePreNet, severancePreTax, tenurePre, sevMonthsPre, monthlyPayPre: Math.round(monthlyPayPre * 10) / 10, sevSys, sevSysFinal, loanRate, loanTerm, homeLoanEnd, loanAfter65Own, loanAfter65New, eduAfter65, onceAfter65, after65Big, debtAll, debtInLiving, severanceTax, severanceNet, sevMonths, monthlyPay60: Math.round(monthlyPay60 * 10) / 10, sevDeduct, yearsNow, stopAge, workStop, workLate, workAfter65, pensionYears, fullTime, leaked, keepRate, pensionFull, pensionLevel, livingArea: livingArea ? livingArea.name : null, livingStat: Math.round(livStatYear / 12 * 10) / 10, shareAuto, age, yearsTo65, kids, kNew, couple, shareVal, shareLabel, marryYear, marry, birth, homeUp, oneTime, eduTotalHH, eduPaid, carPaid, tripPaid, hobbyPaid, loanPaid, livingPaid, livingRate, livingNow: living, rentNetYear, incomeNow, netIn, rentIn, incomeLost, now, savedByYear, severance, tenure, debt, totalIn, totalOut, bigPersonal, bigHH, at65raw, at65, investPaid, investValue, pension, living: livingRetire, retireShare, retireNeed, gap, verdict, nightStop, homeYear, childStart, carBuyYears, downPay, loanYearHH, rows };
+    return { ownerLoan, loanEndAge, ownLoanYear, loanAfter65, retireHousing, retireHousingYear, upkeepYear: (owner ? upkeepYear : 0), undecided, savingYear: savingNow, jobChange: jobMoves, jobYear, jobAssumed: jobAssumed && jobMoves, severancePre, severancePreNet, severancePreTax, tenurePre, sevMonthsPre, monthlyPayPre: Math.round(monthlyPayPre * 10) / 10, sevSys, sevSysFinal, loanRate, loanTerm, homeLoanEnd, loanAfter65Own, loanAfter65New, eduAfter65, onceAfter65, after65Big, debtAll, debtInLiving, severanceTax, severanceNet, sevMonths, monthlyPay60: Math.round(monthlyPay60 * 10) / 10, sevDeduct, yearsNow, stopAge, workStop, workLate, workAfter65, pensionYears, fullTime, leaked, keepRate, pensionFull, pensionLevel, livingArea: livingArea ? livingArea.name : null, livingStat: Math.round(livStatYear / 12 * 10) / 10, shareAuto, age, yearsTo65, kids, kNew, couple, shareVal, shareLabel, marryYear, marry, birth, homeUp, oneTime, eduTotalHH, eduPaid, carPaid, tripPaid, hobbyPaid, loanPaid, livingPaid, livingRate, livingNow: living, rentNetYear, incomeNow, netIn, rentIn, incomeLost, now, savedByYear, severance, tenure, debt, totalIn, totalOut, bigPersonal, bigHH, at65raw, at65, investPaid, investValue, pension, spousePension, spouseBasis, spouseIncome: Math.round(spouseIncome), retireShortMonthly, living: livingRetire, retireShare, retireNeed, gap, verdict, nightStop, homeYear, childStart, carBuyYears, downPay, loanYearHH, rows };
   }
 
   window.LP_CALC = { calc, ageFrom, kidsNew, kidsNow, isCouple, statAt, areaFromAddress, undecidedItems };
