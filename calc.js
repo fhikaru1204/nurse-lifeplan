@@ -109,7 +109,13 @@
 
 
     // 住まい
-    const loanYearHH = Math.max(0, homePrice * (1 + D.housingFeeRate) - downPay) * 0.00283 * 12; // 借入＝（予算＋諸費用8%）−頭金、金利1%・35年
+    // これから買う家のローン：借入＝（予算＋諸費用8%）−頭金。金利は D.loanRate（1.5%・2026-12-23 光さん。それまで1%＝今の変動金利の最低水準より低かった）・元利均等。
+    // 期間は35年。ただし完済が80歳を超えないように短くする（46歳以降に買う人は年数が短くなり、毎年の返済が増える）。65歳より後に残る分は老後に用意したい額に足す
+    const loanRate = opts.loanRate != null ? Number(opts.loanRate) : (D.loanRate != null ? D.loanRate : 0.015);
+    const loanTerm = a.homeWish === 'yes' ? Math.max(1, Math.min(35, 80 - homeYear)) : 35;
+    const loanFactorYear = (() => { const r = loanRate / 12, n = loanTerm * 12; return (r > 0 ? r * Math.pow(1 + r, n) / (Math.pow(1 + r, n) - 1) : 1 / n) * 12; })();
+    const loanYearHH = Math.max(0, homePrice * (1 + D.housingFeeRate) - downPay) * loanFactorYear;
+    const homeLoanEnd = homeYear + loanTerm;   // この年齢になる年に払い終わる
     const rentNetYear = (a.housing === '賃貸' || a.housing === '社宅・寮') ? Math.max(0, Number(a.housingCost || 0) - (D.subsidyMid[a.subsidy || 'none'] || 0)) * 12 : 0;
     // 持ち家（2026-11-09 光さん指示）：それまで「持ち家（ローンあり）」の返済額は計算に入っていなかった。ローン（住宅手当を引いた額）を完済予定年齢まで、維持費（固定資産税＋修繕・管理の平均 D.homeUpkeepYear）を持ち家の人と購入後の人に入れる。
     // 結婚まで（今の使い残しで生活費を出す期間）は家賃と同じくすでに含まれているので足さない。65歳より先のローンは老後に必要な額に足す
@@ -159,11 +165,16 @@
     let tripHHPaid = 0;
     let netIn = 0, livingPaid = 0, tripPaid = 0, hobbyPaid = 0, loanPaid = 0, eduPaid = 0, carPaid = 0, savedByYear = 0, incomeLost = 0, rentIn = 0, investPaid = 0;
     const now = Number(a.savings || 0) + Number(a.investAssets || 0);
-    const debt = a.debtHas === 'yes' ? Number(a.debtTotal || 0) : 0; // 「借入なし」なら以前入力した残高が残っていても無視
+    const debtAll = a.debtHas === 'yes' ? Number(a.debtTotal || 0) : 0; // 「借入なし」なら以前入力した残高が残っていても無視
+    // 借入の二重引きをやめる（2026-12-23）：結婚前（今の使い残しで生活費を出している期間）は、毎月の返済が生活費の中にすでに入っている。
+    // その期間に返し終わる分は残高から引かない。引くのは、その期間では返しきれない分と、結婚後（統計の生活費を使う期間）に残る分だけ
+    const soloYears = Math.max(0, Math.min(couple ? marryYear : 999, 65) - age);
+    const debtInLiving = Math.min(debtAll, Math.max(0, Number(a.debtMonthly || 0)) * 12 * soloYears);
+    const debt = debtAll - debtInLiving;
     // 退職金
     const yearsNow = { '1年未満': 0.5, '1〜2年': 1.5, '3〜5年': 4, '6〜9年': 7.5, '10〜14年': 12, '15〜19年': 17, '20年以上': 22 }[a.years] || 0;
     const stopAge = { '55歳まで': 55, '60歳まで': 60, '65歳まで': 65, '70歳まで': 70, '働ける限り': 65 }[a.workUntil] || 60;
-    const fullTime = /常勤/.test(a.employ || '');
+    const fullTime = /^常勤/.test(a.employ || '');   // 「非常勤・パート」は含めない（2026-12-23：それまで「常勤」の文字を含むかで判定していて、非常勤にも退職金が出ていた）
     // 転職の既定：「予定あり（1年以内）」→来年。「考え中」「わからない」→統計に合わせて45歳で1回（50代の看護職は勤務先3か所以上が62.6%・平均3.6か所＝看護協会2021。「考え中」の44〜56歳は2年後）。「予定なし」→転職なし
     const jobAuto = a.jobChange === '予定あり（1年以内）' ? age + 1 : a.jobChange === '考え中' ? (age < 44 ? 45 : age < 57 ? age + 2 : null) : a.jobChange === 'わからない' ? (age < 44 ? 45 : null) : null;   // 「わからない」の44歳以上と「考え中」の57歳以上は転職なしで計算
     const jobAssumed = opts.jobChange == null && opts.jobYear == null && jobAuto != null && a.jobChange !== '予定あり（1年以内）';   // 統計から置いた転職（本人の予定ではない）
@@ -178,23 +189,38 @@
     const workStop = Math.min(65, Math.max(age + 1, workStopAns));
     const workLate = a.workUntil === '70歳まで' && opts.workStop == null ? 70 : 65;
     const sevEnd = Math.min(60, workStop);
-    const tenure = fullTime ? (jobChange ? Math.max(0, sevEnd - jobYear) : yearsNow + Math.max(0, sevEnd - age)) : 0;
+    const jobMoves = jobChange && jobYear < workStop;   // 働き終える年より前の転職だけを、転職として扱う
+    // 退職金の制度（2026-12-23 設問 sevSystem を追加）：pub＝公立・国立（国家公務員の退職手当の支給率×基本給。地方公務員も同じ率に準じる）／pri＝民間の病院の目安（従来の表）／none＝制度なし。
+    //   未回答・「わからない」は民間の目安。転職後の職場は分からないので民間の目安。月給（年収×0.84÷12）は手当込みなので、公立は基本給の割合 D.sevPub.basicRatio を掛ける
+    const sevSys = !fullTime ? 'none' : (a.sevSystem === 'pub' ? 'pub' : a.sevSystem === 'none' ? 'none' : 'pri');
+    const interp = (pts, t) => { if (t <= pts[0][0]) return pts[0][1]; for (let i = 1; i < pts.length; i++) { if (t <= pts[i][0]) { const p = pts[i - 1], q = pts[i]; return p[1] + (q[1] - p[1]) * (t - p[0]) / (q[0] - p[0]); } } return pts[pts.length - 1][1]; };
+    const sevMonthsOf = (sys, t, self) => sys === 'pub' ? Math.round(interp(self ? D.sevPub.self : D.sevPub.retire, t) * D.sevPub.basicRatio * 10) / 10 : sys === 'pri' ? (t >= 30 ? 24 : t >= 20 ? 14 : t >= 10 ? 8 : t >= 5 ? 2.5 : 0) : 0;
+    const sevSysFinal = !fullTime ? 'none' : (jobMoves ? 'pri' : sevSys);
+    const tenure = fullTime ? (jobMoves ? Math.max(0, sevEnd - jobYear) : yearsNow + Math.max(0, sevEnd - age)) : 0;
     const monthlyPay60 = baseAt(Math.min(58, workStop - 1)) / 12 * 0.84;
-    const sevMonths = tenure >= 30 ? 24 : tenure >= 20 ? 14 : tenure >= 10 ? 8 : tenure >= 5 ? 2.5 : 0;
+    const sevMonths = sevMonthsOf(sevSysFinal, tenure, workStop < 60);   // 60歳より前にやめる人は自己都合の率
     const severance = Math.round(monthlyPay60 * sevMonths);
+    // 転職前の職場の退職金（2026-12-23 光さん「支給するように計算に入れて」）：それまで転職すると前の職場の分は0だった。転職の年に、それまでの勤続ぶん（自己都合の率）を受け取る
+    const tenurePre = (fullTime && jobMoves) ? yearsNow + Math.max(0, jobYear - age) : 0;
+    const monthlyPayPre = jobMoves ? baseAt(Math.max(age, jobYear - 1)) / 12 * 0.84 : 0;
+    const sevMonthsPre = jobMoves ? sevMonthsOf(sevSys, tenurePre, true) : 0;
+    const severancePre = Math.round(monthlyPayPre * sevMonthsPre);
     // 退職金の税金：退職所得控除（勤続20年以下 40万×年[最低80万]・20年超 800万＋70万×(年−20)）→ 超えた分の1/2に所得税（速算表×復興税1.021）＋住民税10%。看護師の勤続なら大半は控除内で税0
-    const sevYears = Math.max(1, Math.ceil(tenure));
-    const sevDeduct = sevYears <= 20 ? Math.max(80, 40 * sevYears) : 800 + 70 * (sevYears - 20);
-    const sevTaxable = Math.max(0, severance - sevDeduct) / 2;
     const incomeTaxOn = t => { const b = [[195, 0.05, 0], [330, 0.10, 9.75], [695, 0.20, 42.75], [900, 0.23, 63.6], [1800, 0.33, 153.6], [4000, 0.40, 279.6], [Infinity, 0.45, 479.6]]; const r = b.find(x => t <= x[0]); return (t * r[1] - r[2]) * 1.021; };
-    const severanceTax = sevTaxable > 0 ? Math.round(incomeTaxOn(sevTaxable) + sevTaxable * 0.10) : 0;
+    const sevTaxOf = (amount, t) => { const yrs = Math.max(1, Math.ceil(t)); const ded = yrs <= 20 ? Math.max(80, 40 * yrs) : 800 + 70 * (yrs - 20); const taxable = Math.max(0, amount - ded) / 2; return { deduct: ded, tax: taxable > 0 ? Math.round(incomeTaxOn(taxable) + taxable * 0.10) : 0 }; };
+    const sevDeduct = sevTaxOf(severance, tenure).deduct, severanceTax = sevTaxOf(severance, tenure).tax;
     const severanceNet = severance - severanceTax;
+    const severancePreTax = sevTaxOf(severancePre, tenurePre).tax;
+    const severancePreNet = severancePre - severancePreTax;
 
     let balance = now - debt;
     let investValue = 0;
-    // 30〜64歳は給料の年、65歳の行は「退職金を受け取る年」（年収欄＝退職金の額面・手取り欄＝税引後。生活費などの支出はその年分をそのまま引く。貯金ペースは積まず、余りは全額残高へ）
+    // 64歳までが「65歳までの年」。65歳の行は退職金（65歳まで働く人）だけを入れる。
+    // 65歳の年の支出は引かない（2026-12-23：老後の25年＝65〜89歳に入っているので、ここでも引くと1年ぶん二重になっていた）
+    let oncePaid = 0;
     for (let y = age; y <= 65; y++) {
       const sh = shareAt(y);
+      const spendYear = y < 65;
       const retireYear = y === 65;
       const working = y < workStop;    // 給料がある年
       const sevYear = y === workStop;  // 退職金を受け取る年（65歳まで働く人は65歳の行）。働き終えたあとの年は収入0で、支出はそのまま引く
@@ -211,49 +237,56 @@
       // 結婚まで＝今の使い残し（購入後は家賃分を落とす）／結婚後＝統計の一人あたり生活費×世帯倍率＋今の家賃（購入まで）を分担で割る
       let liv;
       if (partnerHere) { liv = (livStatYear * hhFactor + housingHHAt(y)) * sh; }
-      else { liv = living * hhFactor * sh; if (y >= homeYear) liv = Math.max(0, liv - rentNetYear * sh) + upkeepYear * sh; }
+      else {
+        liv = living * hhFactor * sh; if (y >= homeYear) liv = Math.max(0, liv - rentNetYear * sh) + upkeepYear * sh;
+        if (ownerLoan && y >= loanEndAge) liv = Math.max(0, liv - ownLoanYear * sh);   // 独身の持ち家：ローンを払い終えた年から、その分を生活費から外す（2026-12-23・それまで65歳まで払い続ける計算だった）
+      }
+      if (!spendYear) liv = 0;
       livingPaid += liv;
       // 旅行：1回の予算は本人1人分なので、人数で膨らませてから分担（結婚後は2人分＋同居の子1人につき0.5人分・子は独立で戻る）
       const tripFactor = (partnerHere ? 2 : 1) + 0.5 * kidsHome;
-      const tripHH = tripYearHH * tripFactor; tripHHPaid += tripHH;
+      const tripHH = spendYear ? tripYearHH * tripFactor : 0; tripHHPaid += tripHH;
       const trip = tripHH * sh; tripPaid += trip;
       // 自分のために使うお金（趣味・推し活・美容など）：年収と同じ割合で増減。分担しない
-      const hobby = hobbyYear * ((working ? net : incomeAt(workStop - 1) * NET) / netNow); hobbyPaid += hobby;   // 働き終えたあとは、最後に働いた年の水準のまま
-      const loan = y >= homeYear ? loanYearHH * sh : 0; loanPaid += loan;
+      const hobby = spendYear ? hobbyYear * ((working ? net : incomeAt(workStop - 1) * NET) / netNow) : 0; hobbyPaid += hobby;   // 働き終えたあとは、最後に働いた年の水準のまま
+      const loan = (spendYear && y >= homeYear && y < homeLoanEnd) ? loanYearHH * sh : 0; loanPaid += loan;
       let kidsInSchool = 0, eduHH = 0;
       for (let k = 0; k < kNew; k++) { const ca = y - (childStart + k * 2); if (ca >= 0 && ca <= 21) { kidsInSchool++; eduHH += eduCostAt(ca); } }
       for (let k = 1; k <= kNow; k++) { const ca = Number(a['childAge' + k] || 0) + (y - age); if (ca >= 0 && ca <= 21) { kidsInSchool++; eduHH += eduCostAt(ca); } }
-      const edu = eduHH * sh; eduPaid += edu;
+      const edu = spendYear ? eduHH * sh : 0; eduPaid += edu;
       let car = 0;
       if (carLoanYear && y < carLoanUntil && y < carFirst) car += carLoanYear;
       carBuyYears.forEach(by => { if (y >= by && y < by + carPayYears) car += carPrice / carPayYears * sh; });
+      if (!spendYear) car = 0;
       carPaid += car;
       // 一時支出（発生年）
       let once = 0; const ev = [];
-      if (marry && y === marryYear) { once += marry; ev.push('結婚'); }
-      for (let k = 0; k < kNew; k++) { if (y === childStart + k * 2) { once += D.birthPerChild * sh; birthPaid += D.birthPerChild * sh; ev.push('出産'); } }
-      if (homeUp && y === homeYear) { once += homeUp; ev.push('マイホーム'); }
+      if (spendYear && marry && y === marryYear) { once += marry; ev.push('結婚'); }
+      for (let k = 0; k < kNew; k++) { if (spendYear && y === childStart + k * 2) { once += D.birthPerChild * sh; birthPaid += D.birthPerChild * sh; ev.push('出産'); } }
+      if (spendYear && homeUp && y === homeYear) { once += homeUp; ev.push('マイホーム'); }
+      oncePaid += once;
       if (!alreadyDayOnly && y === nightStop && nightStop < workStop) ev.push('夜勤をやめる');
       if (sevYear && workStop < 65) ev.push('退職');
       if (carBuyYears.indexOf(y) >= 0) ev.push(a.carHave === 'plan' && y === carFirst ? '車を買う' : '車の買い替え');
       // 積立（面談用レバー）
       let inv = 0;
-      if (opts.invest && opts.invest.monthly && y >= (opts.invest.from || age)) { inv = opts.invest.monthly * 12; investPaid += inv; investValue = (investValue + inv) * (1 + (opts.invest.rate || 0) / 100); }
+      if (spendYear && opts.invest && opts.invest.monthly && y >= (opts.invest.from || age)) { inv = opts.invest.monthly * 12; investPaid += inv; investValue = (investValue + inv) * (1 + (opts.invest.rate || 0) / 100); }
       // 貯金：回答の貯金ペース（月額×12）を固定で積み、年間収支は「その貯金を続けた上での余り／不足」
       const save = working ? savingNow : 0;
       if (sevYear) ev.push(severanceTax ? '退職金（税引後）' : '退職金');
-      if (jobChange && y === jobYear && y < workStop) ev.push('転職');
+      const preNet = (jobMoves && y === jobYear) ? severancePreNet : 0;   // 前の職場の退職金（余りの「使途未定」には入れず、全額残す）
+      if (jobMoves && y === jobYear) ev.push(severancePre ? '転職（前の職場の退職金）' : '転職');
       const flow = net + rent - liv - trip - hobby - loan - edu - car - once - inv - save;
       const leak = (working && flow > 0) ? flow * (1 - keepRate) : 0; leaked += leak;   // 余った年の「使途未定」（残高に足さない分。退職金の年と働き終えたあとの年は全額残す）
-      savedByYear += save + flow - leak;
-      balance += save + flow - leak;
-      rows.push({ age: y, income: inc, net: net, rent: rent, living: liv, trip: trip, hobby: hobby, loan: loan, edu: edu, car: car, once: once, surplus: flow + save, saving: Math.min(save, Math.max(0, flow + save)), leak: leak, invest: inv, investValue: investValue, flow: flow, cash: balance, balance: balance + investValue, kids: kidsInSchool, events: ev });
+      savedByYear += save + flow - leak + preNet;
+      balance += save + flow - leak + preNet;
+      rows.push({ age: y, income: inc, net: net, rent: rent, living: liv, trip: trip, hobby: hobby, loan: loan, edu: edu, car: car, once: once, sevPre: preNet, surplus: flow + save, saving: Math.min(save, Math.max(0, flow + save)), leak: leak, invest: inv, investValue: investValue, flow: flow, cash: balance, balance: balance + investValue, kids: kidsInSchool, events: ev });
     }
 
     if (kNew) birth = birthPaid;
 
-    const totalIn = netIn + rentIn + now + severanceNet;
-    const bigPersonal = marry + birth + homeUp + loanPaid + eduPaid + carPaid;
+    const totalIn = netIn + rentIn + now + severanceNet + severancePreNet;
+    const bigPersonal = oncePaid + loanPaid + eduPaid + carPaid;   // 64歳までに実際に払った分（65歳より後の予定は after65Big として老後の側に足す）
     const totalOut = livingPaid + tripPaid + hobbyPaid + bigPersonal + debt + leaked;
     const at65raw = balance + investPaid;   // 65歳の行（退職金の手取り−その年の支出）まで積んだ現金＋積立に回した元本（積立の増減は investValue で反映）
     const at65 = Math.max(0, at65raw - investPaid + investValue);
@@ -267,7 +300,18 @@
     const livingRetire = D.retireLivingMid[a.retireLiving || 'r20'] || 20;
     // 老後：希望の月額は世帯の額として、結婚後の分担割合をかけた本人負担分から本人の年金を引く。介護は本人分
     const retireShare = couple ? shareVal : 1;
-    const loanAfter65 = ownerLoan ? Math.round(Math.max(0, loanEndAge - 65) * ownLoanYear * retireShare) : 0;   // 65歳より先に残るローン（完済予定年齢まで・分担後）
+    const loanAfter65Own = ownerLoan ? Math.round(Math.max(0, loanEndAge - 65) * ownLoanYear * retireShare) : 0;   // 今の持ち家：65歳より先に残るローン（完済予定年齢まで・分担後）
+    const loanAfter65New = a.homeWish === 'yes' ? Math.round(Math.max(0, homeLoanEnd - Math.max(65, homeYear)) * loanYearHH * retireShare) : 0;   // これから買う家：65歳より先に残るローン（2026-12-23・それまで65歳で消えていた）
+    const loanAfter65 = loanAfter65Own + loanAfter65New;
+    // 65歳より後に払う大きなお金（老後に用意したい額に足す）：65歳以降の教育費、65歳以降に予定している結婚・出産・頭金
+    let eduAfter65 = 0, birthsAfter65 = 0;
+    for (let y = 65; y <= 90; y++) {
+      for (let k = 0; k < kNew; k++) { const ca = y - (childStart + k * 2); if (ca === 0) birthsAfter65++; if (ca >= 0 && ca <= 21) eduAfter65 += eduCostAt(ca); }
+      for (let k = 1; k <= kNow; k++) { const ca = Number(a['childAge' + k] || 0) + (y - age); if (ca >= 0 && ca <= 21) eduAfter65 += eduCostAt(ca); }
+    }
+    eduAfter65 = Math.round(eduAfter65 * retireShare);
+    const onceAfter65 = Math.round((marry && marryYear >= 65 ? marry : 0) + (homeUp && homeYear >= 65 ? homeUp : 0) + birthsAfter65 * D.birthPerChild * retireShare);
+    const after65Big = eduAfter65 + onceAfter65;
     // 老後の住居費（2026-11-09 光さん指示「よりリアルに」）：希望の月額とは別に 65〜90歳の25年分を足す。賃貸・社宅・寮（買う予定なし）＝今の家賃（補助なしの額）／持ち家・購入予定＝維持費（固定資産税＋修繕・管理）。実家・その他は 0（分からないので足さない）
     const willOwn = owner || a.homeWish === 'yes';
     const retireHousingYear = willOwn ? upkeepYear : ((a.housing === '賃貸' || a.housing === '社宅・寮') ? Number(a.housingCost || 0) * 12 : 0);
@@ -275,12 +319,12 @@
     // 65歳より先も働く人（「70歳まで」）：65〜69歳の手取りを、老後に必要な額から引く
     let workAfter65 = 0; for (let y = 65; y < workLate; y++) workAfter65 += incomeAt(y) * NET;
     workAfter65 = Math.round(workAfter65);
-    const retireNeed = Math.max(0, Math.round(Math.max(0, livingRetire * retireShare - pension) * 12 * 25 + D.careCost + loanAfter65 + retireHousing) - workAfter65);
+    const retireNeed = Math.max(0, Math.round(Math.max(0, livingRetire * retireShare - pension) * 12 * 25 + D.careCost + loanAfter65 + retireHousing + after65Big) - workAfter65);
     const gap = at65 - retireNeed;
     const verdict = gap >= 300 ? 'ok' : gap >= -300 ? 'tight' : 'short';
     const bigHH = marryHH + birthHH + eduTotalHH + homeUpHH + carBuyYears.length * carPrice + Math.round(tripHHPaid) + Math.round(hobbyYear * yearsTo65);
 
-    return { ownerLoan, loanEndAge, ownLoanYear, loanAfter65, retireHousing, retireHousingYear, upkeepYear: (owner ? upkeepYear : 0), undecided, savingYear: savingNow, jobChange, jobYear, jobAssumed, severanceTax, severanceNet, sevMonths, monthlyPay60: Math.round(monthlyPay60 * 10) / 10, sevDeduct, yearsNow, stopAge, workStop, workLate, workAfter65, pensionYears, fullTime, leaked, keepRate, pensionFull, pensionLevel, livingArea: livingArea ? livingArea.name : null, livingStat: Math.round(livStatYear / 12 * 10) / 10, shareAuto, age, yearsTo65, kids, kNew, couple, shareVal, shareLabel, marryYear, marry, birth, homeUp, oneTime, eduTotalHH, eduPaid, carPaid, tripPaid, hobbyPaid, loanPaid, livingPaid, livingRate, livingNow: living, rentNetYear, incomeNow, netIn, rentIn, incomeLost, now, savedByYear, severance, tenure, debt, totalIn, totalOut, bigPersonal, bigHH, at65raw, at65, investPaid, investValue, pension, living: livingRetire, retireShare, retireNeed, gap, verdict, nightStop, homeYear, childStart, carBuyYears, downPay, loanYearHH, rows };
+    return { ownerLoan, loanEndAge, ownLoanYear, loanAfter65, retireHousing, retireHousingYear, upkeepYear: (owner ? upkeepYear : 0), undecided, savingYear: savingNow, jobChange: jobMoves, jobYear, jobAssumed: jobAssumed && jobMoves, severancePre, severancePreNet, severancePreTax, tenurePre, sevMonthsPre, monthlyPayPre: Math.round(monthlyPayPre * 10) / 10, sevSys, sevSysFinal, loanRate, loanTerm, homeLoanEnd, loanAfter65Own, loanAfter65New, eduAfter65, onceAfter65, after65Big, debtAll, debtInLiving, severanceTax, severanceNet, sevMonths, monthlyPay60: Math.round(monthlyPay60 * 10) / 10, sevDeduct, yearsNow, stopAge, workStop, workLate, workAfter65, pensionYears, fullTime, leaked, keepRate, pensionFull, pensionLevel, livingArea: livingArea ? livingArea.name : null, livingStat: Math.round(livStatYear / 12 * 10) / 10, shareAuto, age, yearsTo65, kids, kNew, couple, shareVal, shareLabel, marryYear, marry, birth, homeUp, oneTime, eduTotalHH, eduPaid, carPaid, tripPaid, hobbyPaid, loanPaid, livingPaid, livingRate, livingNow: living, rentNetYear, incomeNow, netIn, rentIn, incomeLost, now, savedByYear, severance, tenure, debt, totalIn, totalOut, bigPersonal, bigHH, at65raw, at65, investPaid, investValue, pension, living: livingRetire, retireShare, retireNeed, gap, verdict, nightStop, homeYear, childStart, carBuyYears, downPay, loanYearHH, rows };
   }
 
   window.LP_CALC = { calc, ageFrom, kidsNew, kidsNow, isCouple, statAt, areaFromAddress, undecidedItems };

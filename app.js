@@ -93,6 +93,7 @@
   const OPT = {
     yesNo: [{ v: 'yes', l: 'はい' }, { v: 'no', l: 'いいえ' }],
     employ: ['常勤（正職員）', '常勤（契約・嘱託）', '非常勤・パート', '派遣', 'その他'].map(s => ({ v: s, l: s })),
+    sevSystem: [{ v: 'pub', l: 'ある（公立・国立の病院）' }, { v: 'pri', l: 'ある（民間の病院・クリニック・施設など）' }, { v: 'none', l: 'ない' }, { v: 'unknown', l: 'わからない' }],   // 2026-12-23 追加
     years: ['1年未満', '1〜2年', '3〜5年', '6〜9年', '10〜14年', '15〜19年', '20年以上'].map(s => ({ v: s, l: s })),
     income: [['i300', '300万未満'], ['i350', '300〜349万'], ['i400', '350〜399万'], ['i450', '400〜449万'], ['i500', '450〜499万'], ['i550', '500〜549万'], ['i600', '550〜599万'], ['i700', '600〜699万'], ['i800', '700〜799万'], ['i1000', '800〜999万'], ['i1000p', '1,000万以上']].map(p => ({ v: p[0], l: p[1] })),
     role: ['一般職', 'プリセプター・リーダー', '主任', '師長', '副部長・部長', 'その他'].map(s => ({ v: s, l: s })),
@@ -134,7 +135,7 @@
     leavePlan: ['予定あり（1〜2年以内）', '将来的に', '予定なし', '経験済み'].map(s => ({ v: s, l: s })),
     workStyle: ['このまま病院で続ける', '日勤のみに切り替えたい', '時短にしたい', '訪問看護', 'クリニック・施設', '管理職を目指す', '独立・開業', '看護師以外の仕事', '未定'].map(s => ({ v: s, l: s })),
     care: ['すでにある', '近いうちにありそう', '今のところない', 'わからない'].map(s => ({ v: s, l: s })),
-    debtType: ['奨学金（一般）', '病院の奨学金・お礼奉公', '車のローン', 'カードローン・キャッシング', '住宅ローン', 'リボ払い', 'その他'].map(s => ({ v: s, l: s })),
+    debtType: ['奨学金（一般）', '病院の奨学金・お礼奉公', 'カードローン・キャッシング', 'リボ払い', 'その他'].map(s => ({ v: s, l: s })),
     assets: ['預貯金だけ', '財形貯蓄', 'NISA（つみたて）', 'NISA（成長投資）', 'iDeCo', '株式', '投資信託', '不動産', '貯蓄型の保険', '外貨・外貨建て保険', '暗号資産', '特に何もしていない', 'その他'].map(s => ({ v: s, l: s })),
     savingMonthly: [['s0', 'ほぼできていない'], ['s1', '1万円未満'], ['s3', '1〜3万円'], ['s5', '3〜5万円'], ['s8', '5〜8万円'], ['s10', '8〜10万円'], ['s15', '10〜15万円'], ['s15p', '15万円以上']].map(p => ({ v: p[0], l: p[1] })),
     insurance: ['医療保険', '生命保険（死亡保障）', 'がん保険', '貯蓄型・養老保険', '個人年金保険', '学資保険', '看護協会・共済', '入っていない', 'わからない'].map(s => ({ v: s, l: s })),
@@ -158,6 +159,7 @@
         { id: 'dob', type: 'date', label: '生年月日', required: true, note: '年齢から、65歳までの年数と退職金・年金の目安を出します' },
         { id: 'employ', type: 'radio', label: '雇用形態', required: true, options: OPT.employ },
         { id: 'years', type: 'radio', label: '今の勤務先での勤続年数', required: true, options: OPT.years },
+        { id: 'sevSystem', type: 'radio', label: '今の勤務先に退職金の制度はありますか', required: true, options: OPT.sevSystem, showIf: a => /^常勤/.test(a.employ || ''), note: '退職金の目安に使います。「わからない」は民間の病院の目安で計算します' },   // 2026-12-23 追加（公立・国立は民間より多く、制度のない職場もあるため）
         { id: 'totalYears', type: 'radio', label: '看護師としての経験年数', required: true, options: OPT.years },
         { id: 'income', type: 'radio', label: '年収（額面・だいたいで）', required: true, options: OPT.income },
         { id: 'role', type: 'radio', label: '役職', required: true, options: OPT.role },
@@ -243,7 +245,7 @@
       id: 'money', title: '今のお金について教えてください', short: 'お金',
       html: '<p class="lead-s">ここだけ金額を入力してもらいます。だいたいで大丈夫です。面談でいちばん役に立つところなので、分かる範囲で正確に。</p>',
       questions: [
-        { id: 'debtHas', type: 'radio', label: '借入はありますか（奨学金・車・カードなども含めて）', required: true, options: OPT.yesNo },
+        { id: 'debtHas', type: 'radio', label: '借入はありますか（奨学金・カードローンなど）', required: true, options: OPT.yesNo, note: '住宅ローンと車のローンは、別の設問で伺うので、ここには入れないでください' },   // 2026-12-23：車・住宅ローンを外した（別の設問で聞いていて二重に引かれていた）
         { id: 'debtType', type: 'check', label: '種類（あてはまるもの全部）', required: true, options: OPT.debtType, showIf: a => a.debtHas === 'yes' },
         { id: 'debtTotal', type: 'number', label: '借入の残高（合計）', required: true, unit: '万円', showIf: a => a.debtHas === 'yes' },
         { id: 'debtMonthly', type: 'number', label: '毎月の返済額（合計）', required: true, unit: '万円', showIf: a => a.debtHas === 'yes' },
@@ -364,12 +366,15 @@
       const altYear = r.age < 44 ? 45 : r.age + 2; const sevTo = Math.min(60, r.workStop);   // 退職金の勤続を数える終わりの年齢
       if (r.jobChange) {
         const stay = calc(A, { jobChange: false });
-        sevNote = '※ 退職金は、<b>' + r.jobYear + '歳で転職する前提</b>で計算しています' + (r.jobAssumed ? '（転職のご回答が「' + esc(A.jobChange) + '」のため、統計に合わせて置いた年齢です。50代の看護職の62.6%が3か所以上の勤務先を経験・日本看護協会 2021年）' : '') + '。退職金は最後の職場の勤続年数で決まります。今の職場に' + sevTo + '歳まで勤め続けた場合の目安は約' + fmt(stay.severanceNet) + '円です。';
+        sevNote = '※ 退職金は、<b>' + r.jobYear + '歳で転職する前提</b>で計算しています' + (r.jobAssumed ? '（転職のご回答が「' + esc(A.jobChange) + '」のため、統計に合わせて置いた年齢です。50代の看護職の62.6%が3か所以上の勤務先を経験・日本看護協会 2021年）' : '') + '。' + (r.severancePreNet > 0 ? '転職のときに受け取る今の職場の分 約' + fmt(r.severancePreNet) + '円と、転職後の職場の分 約' + fmt(r.severanceNet) + '円の合計です。' : '') + '今の職場に' + sevTo + '歳まで勤め続けた場合の目安は約' + fmt(stay.severanceNet) + '円です。';
       } else if (altYear < sevTo) {
         const alt = calc(A, { jobChange: true, jobYear: altYear });
-        sevNote = '※ 退職金は、<b>今の職場に' + sevTo + '歳まで勤め続ける前提</b>で計算しています。' + altYear + '歳で転職した場合の目安は約' + fmt(alt.severanceNet) + '円になり、65歳のときに手元に残る見込みは約' + fmt(alt.at65) + '円に変わります（50代の看護職の62.6%が3か所以上の勤務先を経験・日本看護協会 2021年）。';
+        sevNote = '※ 退職金は、<b>今の職場に' + sevTo + '歳まで勤め続ける前提</b>で計算しています。' + altYear + '歳で転職した場合の目安は約' + fmt(alt.severanceNet + alt.severancePreNet) + '円（今の職場の分と転職後の職場の分の合計）になり、65歳のときに手元に残る見込みは約' + fmt(alt.at65) + '円に変わります（50代の看護職の62.6%が3か所以上の勤務先を経験・日本看護協会 2021年）。';
       }
     }
+    // 退職金の制度（2026-12-23 設問を追加）
+    const sysNote = !r.fullTime ? '' : r.sevSys === 'pub' ? '※ 退職金は、<b>公立・国立の病院の目安</b>（国家公務員の退職手当の支給率）で計算しています。<br>' : r.sevSys === 'none' ? '※ 退職金の制度が「ない」とのご回答のため、<b>今の職場の退職金は0</b>で計算しています。<br>' : '※ 退職金は、<b>民間の病院の目安</b>で計算しています（公立・国立の病院はこれより多く、制度のない職場もあります）。<br>';
+    const loanNote = r.loanYearHH > 0 ? '※ マイホームのローンは、<b>金利' + (Math.round(r.loanRate * 1000) / 10) + '%・' + r.loanTerm + '年返済</b>（' + r.homeYear + '歳で購入・' + r.homeLoanEnd + '歳で完済）として計算しています。<br>' : '';
     const row = (label, val, cls) => '<div class="eq-row' + (cls ? ' ' + cls : '') + '"><span>' + label + '</span><b>' + val + '</b></div>';
     const sub = (label, val) => '<div class="eq-sub"><span>' + label + '</span><span>' + val + '</span></div>';
     return '<div class="result">' +
@@ -377,27 +382,27 @@
       lineBox(A) +
       '<div class="eq">' +
       row('65歳までに入るお金', fmt(r.totalIn) + '円', 'in') +
-      sub('手取りの合計（' + (r.workStop < 65 ? r.workStop + '歳まで働く前提・' : '') + '昇給・夜勤離脱・時短を反映）', fmt(r.netIn) + '円') + sub('今の預貯金と資産', fmt(r.now) + '円') + sub('退職金の目安（税引後' + (r.severanceTax ? '・額面' + fmt(r.severance) + '−税' + fmt(r.severanceTax) : '・控除内で税0') + '）', fmt(r.severanceNet) + '円') +
+      sub('手取りの合計（' + (r.workStop < 65 ? r.workStop + '歳まで働く前提・' : '') + '昇給・夜勤離脱・時短を反映）', fmt(r.netIn) + '円') + sub('今の預貯金と資産', fmt(r.now) + '円') + sub('退職金の目安（税引後' + (r.severanceTax ? '・額面' + fmt(r.severance) + '−税' + fmt(r.severanceTax) : '・控除内で税0') + '）', fmt(r.severanceNet) + '円') + (r.severancePreNet > 0 ? sub('転職のときに受け取る今の職場の退職金（' + r.jobYear + '歳・税引後）', fmt(r.severancePreNet) + '円') : '') +
       row('− 65歳までに出ていくお金', fmt(r.totalOut) + '円', 'out') +
       sub('生活費（家賃・食費など）', fmt(r.livingPaid) + '円') + sub('旅行・趣味', fmt(r.tripPaid + r.hobbyPaid) + '円') +
-      sub('大きなお金の自分の負担分（結婚・出産・教育・住まいの頭金とローン・車）', fmt(r.bigPersonal) + '円') + (r.debt ? sub('借入の返済', fmt(r.debt) + '円') : '') + (r.leaked > 0 ? sub('使いみちが決まらないまま消えるお金（余った年の余り）', fmt(r.leaked) + '円') : '') +
+      sub('大きなお金の自分の負担分（結婚・出産・教育・住まいの頭金とローン・車）', fmt(r.bigPersonal) + '円') + (r.debt ? sub('借入の返済' + (r.debtInLiving > 0 ? '（毎月の返済で返しきれない分）' : ''), fmt(r.debt) + '円') : '') + (r.leaked > 0 ? sub('使いみちが決まらないまま消えるお金（余った年の余り）', fmt(r.leaked) + '円') : '') +
       row('＝ 65歳のときに手元に残る見込み', fmt(r.at65) + '円', 'eq-result') +
       (r.at65raw < 0 ? '<div class="eq-warn">今のペースだと、65歳までの出費の方が入るお金より多い計算です（' + fmt(-r.at65raw) + '円分）。</div>' : '') +
       row('老後に自分で用意したい目安', fmt(r.retireNeed) + '円', 'need') +
-      sub('（希望の生活費 ' + r.living + '万' + (r.retireShare < 1 ? '×分担' + Math.round(r.retireShare * 100) + '%' : '') + ' − 年金の目安 ' + r.pension + '万' + (r.pensionLevel < 1 ? '（今の制度なら' + r.pensionFull + '万。将来の給付水準を見込んで' + Math.round(r.pensionLevel * 100) + '%で計算）' : '') + '）× 12か月 × 25年分 ＋ 介護費用の目安 ' + D.careCost + '万円（一時費用47万＋月9万×約4年半・生命保険文化センター）' + (r.workAfter65 > 0 ? ' − 65〜' + (r.workLate - 1) + '歳に働く分の手取り 約' + fmt(r.workAfter65) + '円' : ''), '') +
+      sub('（希望の生活費 ' + r.living + '万' + (r.retireShare < 1 ? '×分担' + Math.round(r.retireShare * 100) + '%' : '') + ' − 年金の目安 ' + r.pension + '万' + (r.pensionLevel < 1 ? '（今の制度なら' + r.pensionFull + '万。将来の給付水準を見込んで' + Math.round(r.pensionLevel * 100) + '%で計算）' : '') + '）× 12か月 × 25年分 ＋ 介護費用の目安 ' + D.careCost + '万円（一時費用47万＋月9万×約4年半・生命保険文化センター）' + (r.retireHousing ? ' ＋ 老後の住居費 ' + fmt(r.retireHousing) + '円（' + (r.ownerLoan || r.upkeepYear || r.loanYearHH > 0 ? '持ち家の維持費' : '家賃') + ' 年' + Math.round(r.retireHousingYear) + '万×25年' + (r.retireShare < 1 ? '×分担' : '') + '）' : '') + (r.loanAfter65 ? ' ＋ 65歳より後に残る住宅ローン ' + fmt(r.loanAfter65) + '円' : '') + (r.after65Big ? ' ＋ 65歳より後にかかる教育費など ' + fmt(r.after65Big) + '円' : '') + (r.workAfter65 > 0 ? ' − 65〜' + (r.workLate - 1) + '歳に働く分の手取り 約' + fmt(r.workAfter65) + '円' : ''), '') +
       '</div>' +
       '<p class="note">家族全体でこれからかかる大きなお金は約 <b>' + fmt(r.bigHH) + '円</b>（結婚・出産・教育・住まい・車・旅行・趣味の合計）。上の式には、そのうち自分の負担分だけが入っています。</p>' +
       '<div class="timeline">' + tl.map(t => '<span>' + esc(t) + '</span>').join('<i></i>') + '</div>' +
-      '<p class="note">' + sevNote + '</p>' +
-      '<p class="note">' + (r.workStop < 65 ? '※ 「何歳まで働きたいか」のご回答に合わせて、<b>' + r.workStop + '歳で退職する前提</b>で計算しています（' + r.workStop + '歳から65歳までは給料なし・退職金は' + r.workStop + '歳で受け取り）。<br>' : (r.workAfter65 > 0 ? '※ 「何歳まで働きたいか」のご回答に合わせて、<b>65〜' + (r.workLate - 1) + '歳も働く前提</b>で、その間の手取りを老後に用意したい額から引いています。<br>' : '')) + '※ 家計の分担は「' + esc(r.shareLabel) + '」として計算しています。<br>※ 現在ご自身で取り組まれている資産形成（NISA・iDeCo・保険など）の運用による増加分は含まれていません。' + (r.undecided && r.undecided.length ? '<br>※ 「未定」とお答えの' + esc(r.undecided.join('・')) + 'は、平均的なケース（' + r.undecided.map(u => ({ '結婚': '結婚＝4年後に約319万', '子ども': '子ども＝1人を5年後', 'マイホーム': 'マイホーム＝6年後に3,800万・頭金1割' })[u]).join('、') + '）で計算しています。' : '') + '</p>' +
+      '<p class="note">' + sysNote + sevNote + '</p>' +
+      '<p class="note">' + (r.workStop < 65 ? '※ 「何歳まで働きたいか」のご回答に合わせて、<b>' + r.workStop + '歳で退職する前提</b>で計算しています（' + r.workStop + '歳から65歳までは給料なし・退職金は' + r.workStop + '歳で受け取り）。<br>' : (r.workAfter65 > 0 ? '※ 「何歳まで働きたいか」のご回答に合わせて、<b>65〜' + (r.workLate - 1) + '歳も働く前提</b>で、その間の手取りを老後に用意したい額から引いています。<br>' : '')) + loanNote + '※ 家計の分担は「' + esc(r.shareLabel) + '」として計算しています。<br>※ 現在ご自身で取り組まれている資産形成（NISA・iDeCo・保険など）の運用による増加分は含まれていません。' + (r.undecided && r.undecided.length ? '<br>※ 「未定」とお答えの' + esc(r.undecided.join('・')) + 'は、平均的なケース（' + r.undecided.map(u => ({ '結婚': '結婚＝4年後に約319万', '子ども': '子ども＝1人を5年後', 'マイホーム': 'マイホーム＝6年後に3,800万・頭金1割' })[u]).join('、') + '）で計算しています。' : '') + '</p>' +
       (/debug/.test(location.search) ? '<div class="ref"><div class="ref-title">内訳（確認用・debug表示）</div>' + table(['項目', '万円'], [
         ['結婚（自己負担＋指輪・旅行・新生活）×分担', fmt(r.marry)], ['出産（' + r.kNew + '人×35）×分担', fmt(r.birth)], ['住まいの頭金（×分担・諸費用8%はローン側）', fmt(r.homeUp)], ['<b>一時支出の合計</b>', '<b>' + fmt(r.oneTime) + '</b>'],
-        ['教育費（世帯の総額・0〜2歳の保育料込み・児童手当差引後）', fmt(r.eduTotalHH)], ['→ 65歳までに給料から払う自分の負担', fmt(r.eduPaid)], ['住まいのローン返済（購入年〜65歳）×分担', fmt(r.loanPaid)], ['購入後に消える家賃（年）', fmt(r.rentNetYear)],
+        ['教育費（世帯の総額・0〜2歳の保育料込み・児童手当差引後）', fmt(r.eduTotalHH)], ['→ 65歳までに給料から払う自分の負担', fmt(r.eduPaid)], ['住まいのローン返済（購入年〜64歳・金利' + (Math.round(r.loanRate * 1000) / 10) + '%・' + r.loanTerm + '年）×分担', fmt(r.loanPaid)], ['購入後に消える家賃（年）', fmt(r.rentNetYear)],
         ['車（購入・買い替えの年に予算×分担＋今のローン）', fmt(r.carPaid)], ['旅行（年回数×予算×人数[2人＋子0.5]）×分担', fmt(r.tripPaid)], ['自分のためのお金（趣味・推し活・美容・年収に連動）', fmt(r.hobbyPaid)],
         ['年収（帯の中央値）→ 手取り（×0.77）', fmt(r.incomeNow) + ' → ' + fmt(r.incomeNow * 0.77)], ['今の生活費（手取り−貯金−旅行−自分のためのお金）→ 結婚まで固定', fmt(r.livingNow)], ['結婚後の一人あたり生活費（統計・住居除く・' + (r.livingArea ? '住所から' + r.livingArea : '全国') + '）→ ×世帯倍率＋今の家賃、分担で割る', r.livingStat + '万/月'], ['65歳までの基礎生活費（累計・購入後は家賃分を除く）', fmt(r.livingPaid)], ['夜勤離脱・時短で65歳までに減る手取り（累計）', fmt(r.incomeLost)],
-        ['今の預貯金＋資産', fmt(r.now)], ['65歳までの積み上げ（貯金ペース＋残った余り−赤字の年の取り崩し）', fmt(r.savedByYear)], ['使途未定で消える分（余りのうち貯まらない分・貯まる割合' + Math.round(r.keepRate * 100) + '%）', fmt(r.leaked)], ['退職金の目安（勤続' + Math.round(r.tenure) + '年想定・本人の月給で換算）額面→税引後', fmt(r.severance) + ' → ' + fmt(r.severanceNet)], ['借入残高', fmt(r.debt)],
+        ['今の預貯金＋資産', fmt(r.now)], ['65歳までの積み上げ（貯金ペース＋残った余り−赤字の年の取り崩し）', fmt(r.savedByYear)], ['使途未定で消える分（余りのうち貯まらない分・貯まる割合' + Math.round(r.keepRate * 100) + '%）', fmt(r.leaked)], ['退職金の目安（勤続' + Math.round(r.tenure) + '年想定・本人の月給で換算）額面→税引後', fmt(r.severance) + ' → ' + fmt(r.severanceNet)], ['転職のときの退職金（勤続' + Math.round(r.tenurePre) + '年・' + r.sevMonthsPre + 'か月）額面→税引後', fmt(r.severancePre) + ' → ' + fmt(r.severancePreNet)], ['借入残高 → うち残高から引く分（毎月の返済で返す分を除く）', fmt(r.debtAll) + ' → ' + fmt(r.debt)],
         ['<b>65歳に残る見込み（下限0の前）</b>', '<b>' + fmt(r.at65raw) + '</b>'],
-        ['年金の目安：今の制度' + r.pensionFull + '万 × 給付水準' + Math.round(r.pensionLevel * 100) + '%', r.pension + '万/月'], ['老後（希望' + r.living + '万×分担' + Math.round(r.retireShare * 100) + '%−年金' + r.pension + '万）×12×25年＋介護542' + (r.retireHousing ? '＋老後の住居費' + fmt(r.retireHousing) : '') + (r.loanAfter65 ? '＋65歳以降のローン' + fmt(r.loanAfter65) : ''), fmt(r.retireNeed)], ['<b>差額（判定）</b>', '<b>' + fmt(r.gap) + '</b>'],
+        ['年金の目安：今の制度' + r.pensionFull + '万 × 給付水準' + Math.round(r.pensionLevel * 100) + '%', r.pension + '万/月'], ['老後（希望' + r.living + '万×分担' + Math.round(r.retireShare * 100) + '%−年金' + r.pension + '万）×12×25年＋介護542' + (r.retireHousing ? '＋老後の住居費' + fmt(r.retireHousing) : '') + (r.loanAfter65 ? '＋65歳以降のローン' + fmt(r.loanAfter65) : '') + (r.after65Big ? '＋65歳以降の教育費など' + fmt(r.after65Big) : ''), fmt(r.retireNeed)], ['<b>差額（判定）</b>', '<b>' + fmt(r.gap) + '</b>'],
         ['分担割合／結婚の年', r.shareVal + '／' + (r.marryYear === 999 ? 'なし' : r.marryYear + '歳')]
       ]) + '</div>' : '') +
       whatIf(r) +
