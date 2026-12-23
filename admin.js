@@ -73,8 +73,8 @@
   // 退職金の算出の仕方（年ごとの表の備考・転職で大きく変わるので必ず見せる）
   function sevNote(r) {
     const how = r.severance > 0
-      ? '勤続' + Math.round(r.tenure) + '年（' + (r.jobChange ? r.jobYear + '歳で転職→転職後の' + Math.max(0, 60 - r.jobYear) + '年だけ。転職前の分は入れない' : '今の勤続' + r.yearsNow + '年＋60歳までの' + Math.max(0, 60 - r.age) + '年') + '）→ 支給月数' + r.sevMonths + 'か月 × 月給' + fmt(r.monthlyPay60) + '（58歳時の年収÷12×0.84＝賞与分を除いた月給）＝ 額面' + fmt(r.severance) + '。退職所得控除' + fmt(r.sevDeduct) + (r.severanceTax ? 'を超えた分に課税→税' + fmt(r.severanceTax) + '・手取り' + fmt(r.severanceNet) : 'の内側なので税0')
-      : (r.fullTime ? '「60歳以上まで働く」以外の回答のため0で計算' : '常勤（正職員）以外のため0で計算');
+      ? '勤続' + Math.round(r.tenure) + '年（' + (r.jobChange ? r.jobYear + '歳で転職→転職後の' + Math.max(0, Math.min(60, r.workStop) - r.jobYear) + '年だけ。転職前の分は入れない' : '今の勤続' + r.yearsNow + '年＋' + Math.min(60, r.workStop) + '歳までの' + Math.max(0, Math.min(60, r.workStop) - r.age) + '年') + '）→ 支給月数' + r.sevMonths + 'か月 × 月給' + fmt(r.monthlyPay60) + '（58歳時の年収÷12×0.84＝賞与分を除いた月給）＝ 額面' + fmt(r.severance) + '。退職所得控除' + fmt(r.sevDeduct) + (r.severanceTax ? 'を超えた分に課税→税' + fmt(r.severanceTax) + '・手取り' + fmt(r.severanceNet) : 'の内側なので税0')
+      : (r.fullTime ? '勤続5年未満のため0で計算' : '常勤（正職員）以外のため0で計算');
     return '<p class="note"><b>退職金の出し方：</b>' + how + '。<br>支給月数は勤続30年以上 24か月／20年以上 14／10年以上 8／5年以上 2.5／5年未満 0（民間中堅病院の目安・公立病院はこの1.5〜2倍・小規模クリニックは制度なしが多い）。<b>転職すると勤続がリセット</b>され、転職前の分は自己都合の少額精算になるため、この試算では転職後の勤続だけで数える（比較表の「転職あり」がその条件）。<b>実際の退職金規程が分かればそれを優先する</b>。</p>';
   }
   function chart(patterns) {
@@ -140,7 +140,7 @@
         '<div class="card c-gap ' + gapCls + '"><div class="c-label">65歳時に貯まっている金額 − 老後に必要な資金</div>' +
           '<div class="c-formula">' + fmt(bal65) + ' − ' + fmt(r.retireNeed) + '</div>' +
           '<div class="c-num">＝ ' + (gap >= 0 ? '' : '−') + fmt(Math.abs(gap)) + '円 <span class="c-tag">' + gapLabel + '</span></div>' +
-          '<div class="c-sub">老後に必要な資金＝（希望 ' + r.living + '万/月' + (r.retireShare < 1 ? '×分担' + Math.round(r.retireShare * 100) + '%' : '') + ' − 年金 ' + r.pension + '万/月）×12か月×25年＋介護費用' + D.careCost + '万' + (r.retireHousing ? '＋老後の住居費（' + (r.ownerLoan || r.upkeepYear ? '維持費' : '家賃') + ' 年' + Math.round(r.retireHousingYear) + '万×25年' + (r.retireShare < 1 ? '×分担' : '') + '）' + fmt(r.retireHousing) : '') + (r.loanAfter65 ? '＋65歳以降のローン ' + fmt(r.loanAfter65) : '') + '</div></div>'
+          '<div class="c-sub">老後に必要な資金＝（希望 ' + r.living + '万/月' + (r.retireShare < 1 ? '×分担' + Math.round(r.retireShare * 100) + '%' : '') + ' − 年金 ' + r.pension + '万/月）×12か月×25年＋介護費用' + D.careCost + '万' + (r.retireHousing ? '＋老後の住居費（' + (r.ownerLoan || r.upkeepYear ? '維持費' : '家賃') + ' 年' + Math.round(r.retireHousingYear) + '万×25年' + (r.retireShare < 1 ? '×分担' : '') + '）' + fmt(r.retireHousing) : '') + (r.loanAfter65 ? '＋65歳以降のローン ' + fmt(r.loanAfter65) : '') + (r.workAfter65 > 0 ? '−65〜' + (r.workLate - 1) + '歳に働く分の手取り ' + fmt(r.workAfter65) : '') + '</div></div>'
 ;
     };
     h += '<div class="sum" id="sumCards">' + sumCards(base, '回答どおり') + '</div>';
@@ -205,7 +205,7 @@
     h += '<div class="box"><h2>年ごとの収支（万円）</h2><div class="lever" style="margin-bottom:8px"><div><label>表に出すパターン</label><select id="yrPick"><option value="cur">調整中（パネルの条件）</option><option value="base">回答どおり</option></select></div></div><div id="yrTable"><div class="tbl-wrap yr"><table><thead><tr><th>年齢</th><th>出来事</th><th>年収</th><th>手取り</th><th>生活費</th><th>旅行</th><th>趣味</th><th>ローン</th><th>教育</th><th>車</th><th>一時支出</th><th>年間収支</th><th>貯金</th><th>使途未定</th><th>残高</th></tr></thead><tbody>' +
       base.rows.map(r => '<tr' + (r.events.length ? ' class="ev"' : '') + '><td class="lbl">' + r.age + '</td><td class="ev-label">' + esc(r.events.join('・')) + '</td><td>' + f0(r.income) + '</td><td>' + f0(r.net) + '</td><td>' + f0(r.living) + '</td><td>' + f0(r.trip) + '</td><td>' + f0(r.hobby) + '</td><td>' + f0(r.loan) + '</td><td>' + f0(r.edu) + (r.kids ? '<span class="tiny">（' + r.kids + '人）</span>' : '') + '</td><td>' + f0(r.car) + '</td><td>' + f0(r.once) + '</td><td class="' + (r.surplus < 0 ? 'neg' : '') + '">' + f0(r.surplus) + '</td><td>' + f0(r.saving) + '</td><td class="tiny">' + f0(r.leak) + '</td><td class="' + (r.balance < 0 ? 'neg' : '') + '">' + f0(r.balance) + '</td></tr>').join('') +
       totalsRow(base.rows, false) +
-      '</tbody></table></div></div><p class="note">年間収支＝手取り−支出（貯金を引く前）＝貯金＋使途未定。貯金は回答のペース（月額×12）を上限に年間収支から積む。使途未定＝ペースを超えた余りのうち貯まらずに消える分（パネル「余ったお金のうち貯まる割合」・初期0%）。赤字の年は貯金0で、赤字分を残高から取り崩す。残高の増減＝年間収支−使途未定。65歳の行（退職金を受け取る年）の現金が「65歳に残る見込み」（マイナスなら結果ページでは0表示）。</p><p class="note"><b>上記はあくまでもシミュレーションになります。</b></p></div>';
+      '</tbody></table></div></div><p class="note">年間収支＝手取り−支出（貯金を引く前）＝貯金＋使途未定。貯金は回答のペース（月額×12）を上限に年間収支から積む。使途未定＝ペースを超えた余りのうち貯まらずに消える分（パネル「余ったお金のうち貯まる割合」・初期0%）。赤字の年は貯金0で、赤字分を残高から取り崩す。残高の増減＝年間収支−使途未定。65歳の行の現金が「65歳に残る見込み」（マイナスなら結果ページでは0表示）。退職金は働き終える年の行に入る（65歳まで働く人は65歳の行。「55歳まで」「60歳まで」と答えた人はその年に退職し、そこから65歳までは収入0で支出だけを引く。「70歳まで」は65〜69歳の手取りを老後に必要な資金から引く）。</p><p class="note"><b>上記はあくまでもシミュレーションになります。</b></p></div>';
     rep.innerHTML = h;
     rep.hidden = false; $('loader').hidden = true;
     const cp = $('btnCopy'); if (cp) { cp.hidden = false; cp.onclick = () => { const txt = JSON.stringify({ submittedAt: meta && meta.submittedAt, answers: a }); (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => { cp.textContent = 'コピーしました'; setTimeout(() => cp.textContent = '回答データをコピー', 1500); }).catch(() => { prompt('この文字列をコピーしてください', txt); }); }; }
