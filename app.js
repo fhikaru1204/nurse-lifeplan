@@ -70,8 +70,8 @@
       return ref('働き方が変わると、年収はこう変わる',
         table(['働き方', '年収の目安（平均525万の人の場合）'], [
           ['夜勤あり・常勤', '525万'],
-          ['日勤のみ・常勤', '約445万（−15%）'],
-          ['育児時短（6時間）', '約330万（−35〜40%・夜勤手当ゼロ）'],
+          ['日勤のみ・常勤', '約468万（夜勤 月4回の人で −57万）'],
+          ['育児時短（6時間）', '約351万（夜勤手当ゼロ・残りは働く時間ぶんの4分の3）'],
           ['パート 週4×8時間', '約297万'],
           ['パート 週3×6時間', '約167万'],
           ['60歳から再雇用', '約−15%（役職者は−25〜30%）']
@@ -164,7 +164,7 @@
         { id: 'income', type: 'radio', label: '年収（額面・だいたいで）', required: true, options: OPT.income },
         { id: 'role', type: 'radio', label: '役職', required: true, options: OPT.role },
         { id: 'shift', type: 'radio', label: '勤務形態', required: true, options: OPT.shift },
-        { id: 'nights', type: 'radio', label: '夜勤の回数（月）', options: OPT.nights, showIf: a => a.shift && a.shift !== '日勤のみ' },
+        { id: 'nights', type: 'radio', label: '夜勤の回数（月）', required: true, options: OPT.nights, showIf: a => a.shift && a.shift !== '日勤のみ' },
         { id: 'housing', type: 'radio', label: '今の住まい', required: true, options: OPT.housing },
         { id: 'housingCost', type: 'number', label: '家賃 または 住宅ローンの返済額（月）', required: true, unit: '万円', showIf: a => a.housing === '賃貸' || a.housing === '持ち家（ローンあり）' || a.housing === '社宅・寮' },
         { id: 'loanEndAge', type: 'radio', label: '住宅ローンの完済予定', required: true, options: OPT.loanEndAge, note: '「わからない」は平均の73歳で計算します', showIf: a => a.housing === '持ち家（ローンあり）' },
@@ -367,6 +367,10 @@
         sevNote = '※ 退職金は、<b>今の職場に' + sevTo + '歳まで勤め続ける前提</b>で計算しています。' + altYear + '歳で転職した場合の目安は約' + fmt(alt.severanceNet + alt.severancePreNet) + '円（今の職場の分と転職後の職場の分の合計）になり、65歳のときに手元に残る見込みは約' + fmt(alt.at65) + '円に変わります（50代の看護職の62.6%が3か所以上の勤務先を経験・日本看護協会 2021年）。';
       }
     }
+    // 夜勤をやめた年に減る手取り（2026-12-24：回答の夜勤回数 × 1回あたりの手当で計算）
+    const nightNote = r.nightLossYear > 0 ? '※ 夜勤は、<b>' + (r.nightFrom <= r.age ? '今年' : r.nightFrom + '歳') + 'でやめる前提</b>で計算しています。やめた年から、手取りは<b>月およそ' + r.nightLossNetMonth + '万円（年およそ' + Math.round(r.nightLossNetYear) + '万円）</b>減ります。' +
+      '夜勤 月' + (r.nightBasis === 'avg' ? r.nightsN + '回（回数のご回答がないため、平均の回数）' : esc(A.nights) + '（' + r.nightsN + '回として計算）') + ' × 1回 ' + r.nightUnit.toLocaleString() + '円' + (r.night3 ? '（準夜勤と深夜勤の平均）' : '') + ' × 12か月の、手取り分（77%）です。' +
+      (r.nightLossYear < r.nightAnnual - 0.05 ? '年収に対して大きくなりすぎるため、年収の' + Math.round(D.nightCutMax * 100) + '%を上限にしています。' : '') + '手当の額は日本看護協会の2024年度の調査の平均です。' : '';
     // 退職金の制度（2026-12-23 設問を追加）
     const sysNote = !r.fullTime ? '' : r.sevSys === 'pub' ? '※ 退職金は、<b>公立・国立の病院の目安</b>（国家公務員の退職手当の支給率）で計算しています。<br>' : r.sevSys === 'none' ? '※ 退職金の制度が「ない」とのご回答のため、<b>今の職場の退職金は0</b>で計算しています。<br>' : '※ 退職金は、<b>民間の病院の目安</b>で計算しています（公立・国立の病院はこれより多く、制度のない職場もあります）。<br>';
     const loanNote = r.loanYearHH > 0 ? '※ マイホームのローンは、<b>金利' + (Math.round(r.loanRate * 1000) / 10) + '%・' + r.loanTerm + '年返済</b>（' + r.homeYear + '歳で購入・' + r.homeLoanEnd + '歳で完済）として計算しています。<br>' : '';
@@ -388,6 +392,7 @@
       '</div>' +
       '<p class="note">家族全体でこれからかかる大きなお金は約 <b>' + fmt(r.bigHH) + '円</b>（結婚・出産・教育・住まい・車・旅行・趣味の合計）。上の式には、そのうち自分の負担分だけが入っています。</p>' +
       '<div class="timeline">' + tl.map(t => '<span>' + esc(t) + '</span>').join('<i></i>') + '</div>' +
+      (nightNote ? '<p class="note">' + nightNote + '</p>' : '') +
       '<p class="note">' + sysNote + sevNote + '</p>' +
       '<p class="note">' + (r.workStop < 65 ? '※ 「何歳まで働きたいか」のご回答に合わせて、<b>' + r.workStop + '歳で退職する前提</b>で計算しています（' + r.workStop + '歳から65歳までは給料なし・退職金は' + r.workStop + '歳で受け取り）。<br>' : (r.workAfter65 > 0 ? '※ 「何歳まで働きたいか」のご回答に合わせて、<b>65〜' + (r.workLate - 1) + '歳も働く前提</b>で、その間の手取りを老後に用意したい額から引いています。<br>' : '')) + loanNote + '※ 家計の分担は「' + esc(r.shareLabel) + '」として計算しています。<br>※ 現在ご自身で取り組まれている資産形成（NISA・iDeCo・保険など）の運用による増加分は含まれていません。' + (r.undecided && r.undecided.length ? '<br>※ 「未定」とお答えの' + esc(r.undecided.join('・')) + 'は、平均的なケース（' + r.undecided.map(u => ({ '結婚': '結婚＝4年後に約319万', '子ども': '子ども＝1人を5年後', 'マイホーム': 'マイホーム＝6年後に3,800万・頭金1割' })[u]).join('、') + '）で計算しています。' : '') + '</p>' +
       (/debug/.test(location.search) ? '<div class="ref"><div class="ref-title">内訳（確認用・debug表示）</div>' + table(['項目', '万円'], [

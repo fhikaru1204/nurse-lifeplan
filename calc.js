@@ -53,9 +53,18 @@
     const shortYears = opts.shortYears != null ? opts.shortYears : shortYearsBase;
     const childStart0 = kNew ? (opts.childStart != null ? Number(opts.childStart) : age + ({ '1〜2年以内': 2, '3〜5年以内': 4, '5年より先': 7 }[a.childWhen] || 5)) : 999;
     const shortAt = y => { for (let k = 0; k < kNew; k++) { const st = childStart0 + k * 2; if (y >= st && y < st + shortYears) return true; } return false; };
+    // 夜勤をやめると減る年収（2026-12-24：それまでは回数に関係なく年収の15%一律だった → 回答の夜勤回数 × 1回あたりの手当 × 12か月）
+    const incomeNow = D.incomeMid[a.income] || 475;
+    const alreadyDayOnly = a.shift === '日勤のみ' || a.nightUntil === 'もう夜勤はしていない';
+    const night3 = a.shift === '三交代';
+    const nightsAns = D.nightsMid[a.nights];
+    const nightsN = nightsAns != null ? nightsAns : (night3 ? D.nightsAvg.three : D.nightsAvg.two);
+    const nightUnit = night3 ? D.nightShiftAllowance3 : D.nightShiftAllowance;
+    const nightAnnual = alreadyDayOnly ? 0 : nightsN * nightUnit * 12 / 10000;   // 万円/年（額面）
+    const shortF = (1 - Math.min(D.nightCutMax, nightAnnual / incomeNow)) * (1 - D.shortHoursCut);   // 時短の年の年収比（夜勤手当なし × 働く時間ぶん）
     // 家計の分担：結婚後は回答の割合。産休育休で収入が落ちる年は、落ちた手取り比に自動調整（半々なら 0.625/(0.625+1)＝39%）
     const shareAuto = opts.shareAuto !== false;
-    const shareAt = y => { if (!(couple && y >= marryYear)) return 1; if (shareAuto && shareVal < 1 && shortAt(y)) { const f = 1 - D.shortHoursCut; return shareVal * f / (shareVal * f + (1 - shareVal)); } return shareVal; };
+    const shareAt = y => { if (!(couple && y >= marryYear)) return 1; if (shareAuto && shareVal < 1 && shortAt(y)) { const f = shortF; return shareVal * f / (shareVal * f + (1 - shareVal)); } return shareVal; };
 
     const homePrice = a.homeWish === 'yes' ? (D.housingBudgetMid[a.homeBudget || 'undecided'] || 3800) : 0;
     const homeYear = a.homeWish === 'yes' ? (opts.homeYear != null ? Number(opts.homeYear) : age + ({ '1〜2年以内': 2, '3〜5年以内': 4, '5年より先': 8 }[a.homeWhen] || 6)) : 999;
@@ -129,9 +138,7 @@
     // 収入
     const nightStopBase = { '35歳まで': 35, '40歳まで': 40, '45歳まで': 45, '50歳まで': 50, '55歳まで': 55 }[a.nightUntil] || (a.nightUntil === 'もう夜勤はしていない' ? age : 60);
     const nightStop = opts.nightStop != null ? opts.nightStop : nightStopBase;
-    const incomeNow = D.incomeMid[a.income] || 475;
     const NET = 0.77;
-    const alreadyDayOnly = a.shift === '日勤のみ' || a.nightUntil === 'もう夜勤はしていない';
     // 年収の土台：フルタイムで働き続けた場合の伸び率（D.wageGrowth・年齢帯ごとの年率）を今の年収に複利で掛ける。統計の年齢カーブ（横断面・産休や時短の混在で凹む）は個人には使わない。60歳以降は再雇用カーブ（59歳比）で下げる。転職ありなら−5%
     const growthAt = t => { const g = D.wageGrowth.find(w => t <= w.until); return g ? g.rate : 0; };
     const baseCache = {};
@@ -142,10 +149,12 @@
       else { for (let t = age + 1; t <= Math.min(y, 59); t++) v *= 1 + growthAt(t); if (y >= 60) v *= statAt(y) / statAt(59); }
       baseCache[y] = v; return v;
     };
+    const nightLossAt = y => Math.min(nightAnnual, baseAt(y) * D.nightCutMax);
     const incomeAt = y => {
       let inc = baseAt(y);
-      if (!alreadyDayOnly && y >= nightStop) inc *= (1 - D.dayOnlyCut);
-      if (shortAt(y)) inc *= (1 - D.shortHoursCut);
+      const st = shortAt(y);
+      if (!alreadyDayOnly && (y >= nightStop || st)) inc -= nightLossAt(y);   // 夜勤をやめた年から／時短の年は、夜勤手当の分がなくなる
+      if (st) inc *= (1 - D.shortHoursCut);                                    // 時短の年は、残りが働く時間ぶん（6÷8）になる
       return inc;
     };
     // 結婚後の一人あたり生活費（統計・住居と教養娯楽を除く・万円/年）。住所（なければ勤務先の住所）からエリアを判定して参考表の値を初期値に。判定できなければ全国。面談パネルで上書き可
@@ -333,7 +342,9 @@
     const verdict = gap >= 300 ? 'ok' : gap >= -300 ? 'tight' : 'short';
     const bigHH = marryHH + birthHH + eduTotalHH + homeUpHH + carBuyYears.length * carPrice + Math.round(tripHHPaid) + Math.round(hobbyYear * yearsTo65);
 
-    return { ownerLoan, loanEndAge, ownLoanYear, loanAfter65, retireHousing, retireHousingYear, upkeepYear: (owner ? upkeepYear : 0), undecided, savingYear: savingNow, jobChange: jobMoves, jobYear, jobAssumed: jobAssumed && jobMoves, severancePre, severancePreNet, severancePreTax, tenurePre, sevMonthsPre, monthlyPayPre: Math.round(monthlyPayPre * 10) / 10, sevSys, sevSysFinal, loanRate, loanTerm, homeLoanEnd, loanAfter65Own, loanAfter65New, eduAfter65, onceAfter65, after65Big, debtAll, debtInLiving, severanceTax, severanceNet, sevMonths, monthlyPay60: Math.round(monthlyPay60 * 10) / 10, sevDeduct, yearsNow, stopAge, workStop, workLate, workAfter65, pensionYears, fullTime, leaked, keepRate, pensionFull, pensionLevel, livingArea: livingArea ? livingArea.name : null, livingStat: Math.round(livStatYear / 12 * 10) / 10, shareAuto, age, yearsTo65, kids, kNew, couple, shareVal, shareLabel, marryYear, marry, birth, homeUp, oneTime, eduTotalHH, eduPaid, carPaid, tripPaid, hobbyPaid, loanPaid, livingPaid, livingRate, livingNow: living, rentNetYear, incomeNow, netIn, rentIn, incomeLost, now, savedByYear, severance, tenure, debt, totalIn, totalOut, bigPersonal, bigHH, at65raw, at65, investPaid, investValue, pension, spousePension, spouseBasis, spouseIncome: Math.round(spouseIncome), retireShortMonthly, living: livingRetire, retireShare, retireNeed, gap, verdict, nightStop, homeYear, childStart, carBuyYears, downPay, loanYearHH, rows };
+    const nightFrom = Math.max(nightStop, age);   // 夜勤をやめる年（回答の年齢をもう過ぎていれば今年）
+    const nightLossYear = (alreadyDayOnly || nightFrom >= workStop) ? 0 : nightLossAt(nightFrom);   // やめた年に減る年収（額面・万円）
+    return { nightAnnual: Math.round(nightAnnual * 10) / 10, nightsN, nightUnit, night3, nightBasis: nightsAns != null ? 'answer' : 'avg', nightFrom, nightLossYear: Math.round(nightLossYear * 10) / 10, nightLossNetYear: Math.round(nightLossYear * NET * 10) / 10, nightLossNetMonth: Math.round(nightLossYear * NET / 12 * 10) / 10, ownerLoan, loanEndAge, ownLoanYear, loanAfter65, retireHousing, retireHousingYear, upkeepYear: (owner ? upkeepYear : 0), undecided, savingYear: savingNow, jobChange: jobMoves, jobYear, jobAssumed: jobAssumed && jobMoves, severancePre, severancePreNet, severancePreTax, tenurePre, sevMonthsPre, monthlyPayPre: Math.round(monthlyPayPre * 10) / 10, sevSys, sevSysFinal, loanRate, loanTerm, homeLoanEnd, loanAfter65Own, loanAfter65New, eduAfter65, onceAfter65, after65Big, debtAll, debtInLiving, severanceTax, severanceNet, sevMonths, monthlyPay60: Math.round(monthlyPay60 * 10) / 10, sevDeduct, yearsNow, stopAge, workStop, workLate, workAfter65, pensionYears, fullTime, leaked, keepRate, pensionFull, pensionLevel, livingArea: livingArea ? livingArea.name : null, livingStat: Math.round(livStatYear / 12 * 10) / 10, shareAuto, age, yearsTo65, kids, kNew, couple, shareVal, shareLabel, marryYear, marry, birth, homeUp, oneTime, eduTotalHH, eduPaid, carPaid, tripPaid, hobbyPaid, loanPaid, livingPaid, livingRate, livingNow: living, rentNetYear, incomeNow, netIn, rentIn, incomeLost, now, savedByYear, severance, tenure, debt, totalIn, totalOut, bigPersonal, bigHH, at65raw, at65, investPaid, investValue, pension, spousePension, spouseBasis, spouseIncome: Math.round(spouseIncome), retireShortMonthly, living: livingRetire, retireShare, retireNeed, gap, verdict, nightStop, homeYear, childStart, carBuyYears, downPay, loanYearHH, rows };
   }
 
   window.LP_CALC = { calc, ageFrom, kidsNew, kidsNow, isCouple, statAt, areaFromAddress, undecidedItems };
