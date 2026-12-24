@@ -120,6 +120,7 @@ footer a { color: #8a94a0; }
 .lock-note { margin-top: 18px; padding: 10px 12px; background: #eef3f8; border-radius: 8px; color: var(--muted); line-height: 1.6; }
 .sent-box .btn { display: inline-block; margin-top: 10px; }
 /* 2026-10-31：LINE 公式の友だち追加ボタン（緑）を中央揃え */
+.sent-box .ask-p + .ask-p { margin-top: 12px; } /* 2026-12-24：LINE 案内の段落の間をあける */
 .sent-box .line-add { display: block; text-align: center; margin-top: 14px; }
 .sent-box .line-add img { height: 48px; width: auto; vertical-align: middle; }
 

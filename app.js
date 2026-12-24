@@ -291,26 +291,21 @@
   const hasInvest = a => (a.assets || []).some(x => INVEST_KINDS.indexOf(x) >= 0);  // 残高を聞くべき資産形成を選んでいるか
 
   // 希望を一つ変えたらどうなるか（判定が ok 以外のときだけ・収入側の変化は面談で見せる）
-  // ---------- LINE に来る理由（回答内容で出し分け・2026-10-26） ----------
-  // 優先：夜勤あり → 転職予定あり/考え中 → 子あり(22歳以下)か子ども希望 → それ以外。LINE のメニュー「試算済みの方こちら」→ フルネーム送信の流れに合わせる
-  function lineHook(a) {
-    const kidsYoung = [a.childAge1, a.childAge2, a.childAge3].some(x => x !== undefined && x !== "" && Number(x) <= 22);
-    if (a.nightUntil && a.nightUntil !== "もう夜勤はしていない") return { t: "夜勤を外れたあとの手取りで組み直した数字を、LINE でお送りします", b: "上の数字は、夜勤を続ける前提です。夜勤を今やめた場合に、65歳に残る見込みがいくら変わるか。回答いただいた内容で組み直して、お返しします。" };
-    if (a.jobChange === "予定あり（1年以内）" || a.jobChange === "考え中") return { t: "転職先が公立・民間・クリニックのどれかで、退職金と65歳の残りがいくら変わるかを、LINE でお送りします", b: "退職金は転職先の種類で相場が大きく違います。3つの場合で組み直した数字を、お返しします。" };
-    if (kidsYoung || a.childWish === "yes") return { t: "お子さんの進路（公立・私立、自宅・下宿）ごとの教育費と、65歳の残りを LINE でお送りします", b: "上の数字は、進路のご回答どおりの前提です。進路を変えた場合に、65歳に残る見込みがいくら変わるか。組み直してお返しします。" };
-    return { t: "65歳までの、年ごとの収入と支出の表を LINE でお送りします", b: "上の数字は合計です。何歳のときに貯金が増えて、何歳で減るのか。年ごとの表にして、お返しします。" };
-  }
+  // ---------- LINE に来る理由 ----------
+  // 2026-12-24（光さん）：「数字を組み直して送る」（回答内容で 4 種類に出し分け・2026-10-26）をやめて、「お金のことはLINEで何度でも聞いてください。無料です。」の 1 種類にした。
+  //   理由：結果まで行った人が LINE に来ない（10/13〜12/23 で 28 人に対して友だち +5）。数字をもう 1 つ渡す話ではなく、人に聞ける関係の話にする。文面は光さんの確定版
   // 2026-11-05（光さん）：LINE の照合を氏名でなく試算番号（sid の末尾 4 文字・大文字）で行う。シートの sid 列の末尾と一致
   function sidCode() { return String(SID || '').slice(-4).toUpperCase(); }
   function lineBox(a) {
-    const h = lineHook(a);
-    return "<div class=\"detail sent-box\"><div class=\"d-title\">" + esc(h.t) + "</div><p>" + esc(h.b) + "</p>" +
-      "<p class=\"tiny\">この結果は、担当（藤田）にも届いています。</p>" +
+    return "<div class=\"detail sent-box\"><div class=\"d-title\">お金のことはLINEで何度でも聞いてください。無料です。</div>" +
+      "<p class=\"ask-p\">私は体の調子が悪いとき、看護師の叔母に聞きます。<br>お金のことは同じ感覚で私に聞いてください。<br>LINEでも、オンラインでも、対面でも大丈夫です。</p>" +
+      "<p class=\"ask-p\">たとえば<br>・この結果を踏まえてどこから手をつければいいか<br>・NISAとiDeCoどちらから始めるか<br>・今の保険は入りすぎていないか</p>" +
+      "<p class=\"ask-p\">気軽に友人に相談する気持ちでOKです。<br>商品のご案内は希望された方にだけします。</p>" +
       (CFG.lineUrl ? "<a class=\"line-add\" href=\"" + esc(CFG.lineUrl) + "\"><img src=\"https://scdn.line-apps.com/n/line_add_friends/btn/ja.png\" alt=\"LINEで友だち追加\" height=\"48\"></a>" +
       // 2026-10-31（光さん）：LINE 追加で再試算できる旨を 1 行。コードは公式 LINE のあいさつメッセージで渡す（固定・config.retryCode）
-      "<p class=\"retry-note\">LINE追加で条件を変えて再試算も可能です。<a href=\"#\" id=\"retryOpen\">コードをお持ちの方はこちら</a></p>" +
+      "<p class=\"retry-note\">友だち追加すると、旬の金融ニュースの解説も受け取れます。<br>LINE追加で条件を変えて再試算も可能です。<a href=\"#\" id=\"retryOpen\">コードをお持ちの方はこちら</a></p>" +
       "<div class=\"retry-form\" id=\"retryForm\" hidden><input type=\"text\" id=\"retryCode\" inputmode=\"numeric\" maxlength=\"8\" placeholder=\"再試算コード\" autocomplete=\"off\"><button class=\"btn\" id=\"retryGo\" type=\"button\">やり直す</button><div class=\"err\" id=\"retryErr\"></div></div>" +
-      "<div class=\"must\"><b>友だち追加のあと、メニューの「試算済みの方こちら」を押して、試算で入力した<u>お名前</u>と<u>生年月日</u>を送ってください</b><span>担当が照合して、当日〜翌日にお返しします。面談（Zoom か対面・無料）を希望する方は「面談希望」と添えてください。希望しない方は、数字だけ受け取って大丈夫です。</span></div>" : "") +
+      "<div class=\"must\"><b>友だち追加のあと、メニューの「試算済みの方こちら」を押して、試算で入力した<u>お名前</u>と<u>生年月日</u>を送ってください</b><span>担当があなたの結果を見ながらお答えします。<br>オンラインや対面で話したい方は「面談希望」と添えてください。</span></div>" : "") +
       "</div>" + contactBox();
   }
   // 2026-10-31（光さん）：任意の連絡先（電話・メール）。自分から LINE を追加しない人向けに、藤田から連絡する受け身の入口
