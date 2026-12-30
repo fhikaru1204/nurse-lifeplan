@@ -296,12 +296,30 @@
   //   理由：結果まで行った人が LINE に来ない（10/13〜12/23 で 28 人に対して友だち +5）。数字をもう 1 つ渡す話ではなく、人に聞ける関係の話にする。文面は光さんの確定版
   // 2026-11-05（光さん）：LINE の照合を氏名でなく試算番号（sid の末尾 4 文字・大文字）で行う。シートの sid 列の末尾と一致
   function sidCode() { return String(SID || '').slice(-4).toUpperCase(); }
+  // 2026-12-30（光さん）：LINE 追加の特典（看護師向けガイドブック 3 冊・各 10 ページ）。試算で選んだ不安に合わせて、呼びかけと先に見せる 1 冊を変える。
+  //   理由：結果まで行った人が LINE に来ない（10/13〜12/29 で 34 人・友だち追加は増えず）＝「追加するメリットを受け取れていない」。3 冊とも全員に渡す（あいさつメッセージにリンク）
+  function giftBox(a) {
+    const w = a.worries || [];
+    const G = [
+      { k: '貯金ができない', img: 'assets/tokuten01_cover.png', t: '貯金ができない看護師が、最初に見直す3つ' },
+      { k: '老後が不安', img: 'assets/tokuten02_cover.png', t: '老後が不安な看護師が、最初に確かめる3つ' },
+      { k: '子どもの教育費', img: 'assets/tokuten03_cover.png', t: '子どもの教育費が不安な看護師が、最初に知っておく3つ' }
+    ];
+    const hit = G.filter(g => w.indexOf(g.k) >= 0);
+    const order = hit.concat(G.filter(g => w.indexOf(g.k) < 0)); // 選んだ不安の本を左に
+    const lead = hit.length === 0 ? '試算をしてくれたあなたへ' : hit.length === 1 ? '「' + hit[0].k + '」を選んだあなたへ' : hit.length === 2 ? '「' + hit[0].k + '」「' + hit[1].k + '」<br>を選んだあなたへ' : '「貯金」「老後」「教育費」<br>を選んだあなたへ';
+    return '<div class="gift"><div class="gift-lead">' + lead + '</div><div class="gift-title">友だち追加で、<br>ガイドブック3冊をプレゼント中</div>' +
+      '<div class="gift-books">' + order.map(g => '<div class="gift-book"><img src="' + g.img + '" alt="' + g.t + '" width="270" height="480" loading="lazy"></div>').join('') + '</div>' +
+      '<p class="gift-note">各10ページ・スマホで読めます。<br>友だち追加のあと、すぐLINEに届きます。</p></div>';
+  }
   function lineBox(a) {
     return "<div class=\"detail sent-box\"><div class=\"d-title\">お金のことはLINEで何度でも聞いてください。無料です。</div>" +
       "<p class=\"ask-p\">私は体の調子が悪いとき、看護師の叔母に聞きます。<br>お金のことは同じ感覚で私に聞いてください。<br>LINEでも、オンラインでも、対面でも大丈夫です。</p>" +
       "<p class=\"ask-p\">たとえば<br>・この結果を踏まえてどこから手をつければいいか<br>・NISAとiDeCoどちらから始めるか<br>・今の保険は入りすぎていないか</p>" +
       "<p class=\"ask-p\">気軽に友人に相談する気持ちでOKです。<br>商品のご案内は希望された方にだけします。</p>" +
-      (CFG.lineUrl ? "<a class=\"line-add\" href=\"" + esc(CFG.lineUrl) + "\"><img src=\"https://scdn.line-apps.com/n/line_add_friends/btn/ja.png\" alt=\"LINEで友だち追加\" height=\"48\"></a>" +
+      (CFG.lineUrl ? giftBox(a) + "<a class=\"line-add\" href=\"" + esc(CFG.lineUrl) + "\"><img src=\"https://scdn.line-apps.com/n/line_add_friends/btn/ja.png\" alt=\"LINEで友だち追加\" height=\"48\"></a>" +
+      // 2026-12-30：アプリ内ブラウザで LINE が開かない人向けの逃げ道（12/29 Android・Threads 内でボタンを押しても友だちが増えなかった記録）
+      "<p class=\"line-fallback\">LINEが開かないときは、LINEアプリの検索で<br><b>@ops0964s</b> と入れてください。<a href=\"#\" id=\"lineIdCopy\">IDをコピー</a></p>" +
       // 2026-10-31（光さん）：LINE 追加で再試算できる旨を 1 行。コードは公式 LINE のあいさつメッセージで渡す（固定・config.retryCode）
       "<p class=\"retry-note\">友だち追加すると、旬の金融ニュースの解説も受け取れます。<br>LINE追加で条件を変えて再試算も可能です。<a href=\"#\" id=\"retryOpen\">コードをお持ちの方はこちら</a></p>" +
       "<div class=\"retry-form\" id=\"retryForm\" hidden><input type=\"text\" id=\"retryCode\" inputmode=\"numeric\" maxlength=\"8\" placeholder=\"再試算コード\" autocomplete=\"off\"><button class=\"btn\" id=\"retryGo\" type=\"button\">やり直す</button><div class=\"err\" id=\"retryErr\"></div></div>" +
@@ -424,6 +442,32 @@
     try { fetch(CFG.endpoint, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body), keepalive: true }); } catch (e) {}
   }
 
+  // 2026-12-30（光さん GO）：結果ページの計測 3 つ（個人情報なし・log シートに event を足すだけ）。LINE に来ない理由を「案内を見ていない／押していない／押したが LINE に移れていない」に分けるため
+  //   stay＝結果ページを離れた時点の滞在秒数（pageId に sec=秒・最大 3 回）／lineview＝特典の枠が画面に半分以上入った／lineleft＝ボタンを押した後に画面が切り替わった／linestay＝押して 4 秒たっても同じ画面のまま／lineback＝そのあと結果ページに戻ってきた
+  let resultAt = 0, staySent = 0, lineSeen = false, lineClickAt = 0, lineLeft = false, lastHide = 0;
+  const onResult = () => !!(PAGES[page] && PAGES[page].isResult) && !/restore/.test(location.search);
+  function watchResult() {
+    if (!onResult()) return;
+    if (!resultAt) resultAt = Date.now();
+    if (lineSeen || !('IntersectionObserver' in window)) return;
+    const el = document.querySelector('.gift') || document.querySelector('.line-add'); if (!el) return;
+    const io = new IntersectionObserver(es => { if (!lineSeen && es.some(e => e.isIntersecting)) { lineSeen = true; io.disconnect(); track('lineview', { page: page, id: 'result' }); } }, { threshold: 0.5 });
+    io.observe(el);
+  }
+  function lineClicked() {
+    lineClickAt = Date.now(); lineLeft = false;
+    setTimeout(() => { if (lineClickAt && !lineLeft && document.visibilityState === 'visible') { lineClickAt = 0; track('linestay', { page: page, id: 'result' }); } }, 4000);
+  }
+  function onHide() {
+    if (!onResult() || !resultAt || Date.now() - lastHide < 1000) return; // visibilitychange と pagehide が続けて来るので 1 回にまとめる
+    lastHide = Date.now();
+    if (staySent < 3) { staySent++; track('stay', { page: page, id: 'sec=' + Math.round((Date.now() - resultAt) / 1000) }); }
+    if (lineClickAt && Date.now() - lineClickAt < 10000) { lineLeft = true; lineClickAt = 0; track('lineleft', { page: page, id: 'result' }); }
+  }
+  function onBack() { if (lineLeft && onResult()) { lineLeft = false; track('lineback', { page: page, id: 'result' }); } }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') onHide(); else onBack(); });
+  window.addEventListener('pagehide', onHide);
+  window.addEventListener('pageshow', ev => { if (ev.persisted) onBack(); });
   function goTo(i) { if (A._locked && i !== PAGES.length - 1) return; readForm(); page = i; A._page = page; A._max = Math.max(Number(A._max || 0), page); saveAnswers(); render(); track('page', { page: page, id: PAGES[page].id }); }
 
   function visibleQuestions(p) { return (p.questions || []).filter(q => !q.showIf || q.showIf(A)); }
@@ -516,7 +560,9 @@
     const s = document.getElementById('btnSend'); if (s) s.onclick = send;
     const ro = document.getElementById('retryOpen'); if (ro) ro.onclick = ev => { ev.preventDefault(); const f = document.getElementById('retryForm'); f.hidden = !f.hidden; if (!f.hidden) document.getElementById('retryCode').focus(); };
     // 2026-11-13（光さん）：LINE の友だち追加ボタンを押したかを log に残す（送信 20 件で LINE 追加 1 人＝押していないのか、押して LINE 側でやめたのかを分けるため）。遷移は止めない
-    const la = document.querySelector('.line-add'); if (la) la.onclick = () => { track('line', { page: page, id: 'result' }); };
+    const la = document.querySelector('.line-add'); if (la) la.onclick = () => { track('line', { page: page, id: 'result' }); lineClicked(); };
+    watchResult();
+    const lc = document.getElementById('lineIdCopy'); if (lc) lc.onclick = ev => { ev.preventDefault(); const done = () => { lc.textContent = 'コピーしました'; }; const alt = () => { try { const t = document.createElement('textarea'); t.value = '@ops0964s'; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0'; document.body.appendChild(t); t.select(); const ok = document.execCommand('copy'); document.body.removeChild(t); if (ok) done(); } catch (e) {} }; try { navigator.clipboard.writeText('@ops0964s').then(done, alt); } catch (e) { alt(); } track('lineid', { page: page, id: 'result' }); };
     const rg = document.getElementById('retryGo'); if (rg) rg.onclick = retry;
     const rc = document.getElementById('retryCode'); if (rc) rc.onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); retry(); } };
     const cs = document.getElementById('cSend'); if (cs) cs.onclick = sendContact;
