@@ -130,6 +130,7 @@ footer a { color: #8a94a0; }
 .gift-book { flex: 1; max-width: 124px; }
 .gift-book img { width: 100%; height: auto; border-radius: 10px; border: 1px solid #d9e0e8; display: block; }
 .detail .gift p.gift-note { font-size: 12px; margin: 8px 0 0; color: #5a6675; opacity: 1; line-height: 1.5; }
+.gift-note b { color: #2f3a5f; font-size: 13px; }
 .detail p.line-fallback { margin: 10px 0 0; font-size: 12.5px; color: #fff; opacity: .92; text-align: center; line-height: 1.6; }
 .line-fallback b { font-size: 14px; letter-spacing: .02em; }
 .line-fallback a { color: #fff; font-weight: 700; text-decoration: underline; white-space: nowrap; margin-left: 6px; }
