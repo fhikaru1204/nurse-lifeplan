@@ -298,6 +298,11 @@
   function sidCode() { return String(SID || '').slice(-4).toUpperCase(); }
   // 2026-12-30（光さん）：LINE 追加の特典（看護師向けガイドブック 3 冊・各 10 ページ）。試算で選んだ不安に合わせて、呼びかけと先に見せる 1 冊を変える。
   //   理由：結果まで行った人が LINE に来ない（10/13〜12/29 で 34 人・友だち追加は増えず）＝「追加するメリットを受け取れていない」。3 冊とも全員に渡す。渡し方は同日 光さん「PDFをダウンロードしてデータで送る」＝LINE で「ガイド」と送ってもらい、光さんがチャットで PDF を送る（あいさつメッセージには PDF を付けられず、チャットは相手が先に送らないと始められないため）
+  // 2027-01-01（光さん「今日だけ変えてみよう」）：下の日付（日本時間）の間だけ、受け取り方の文を「友だち追加で、すぐ読めます。」にする。
+  //   理由：12/31〜1/1 朝に結果まで来た 7 人全員が特典の枠を見たのに LINE ボタンは 0。「『ガイド』と送ってください」が手間に見えているかを試す。
+  //   この文を出す日は、LINE のあいさつメッセージにガイド 3 冊のリンクが入っていること（入っていないと「すぐ読めます」が嘘になる）。日付が過ぎると自動で元の文に戻る。
+  const GIFT_NOW_DAYS = ['2027-01-01'];
+  function giftNow() { return GIFT_NOW_DAYS.indexOf(new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)) >= 0; }
   function giftBox(a) {
     const w = a.worries || [];
     const G = [
@@ -310,7 +315,7 @@
     const lead = hit.length === 0 ? '試算をしてくれたあなたへ' : hit.length === 1 ? '「' + hit[0].k + '」を選んだあなたへ' : hit.length === 2 ? '「' + hit[0].k + '」「' + hit[1].k + '」<br>を選んだあなたへ' : '「貯金」「老後」「教育費」<br>を選んだあなたへ';
     return '<div class="gift"><div class="gift-lead">' + lead + '</div><div class="gift-title">友だち追加で、<br>ガイドブック3冊をプレゼント中</div>' +
       '<div class="gift-books">' + order.map(g => '<div class="gift-book"><img src="' + g.img + '" alt="' + g.t + '" width="270" height="480" loading="lazy"></div>').join('') + '</div>' +
-      '<p class="gift-note">各10ページ・スマホで読めます。<br><b>友だち追加のあと、<br>LINEで「ガイド」と送ってください。</b><br>PDFでお送りします。</p></div>';
+      '<p class="gift-note">各10ページ・スマホで読めます。<br>' + (giftNow() ? '<b>友だち追加で、すぐ読めます。</b>' : '<b>友だち追加のあと、<br>LINEで「ガイド」と送ってください。</b><br>PDFでお送りします。') + '</p></div>';
   }
   function lineBox(a) {
     return "<div class=\"detail sent-box\"><div class=\"d-title\">お金のことはLINEで何度でも聞いてください。無料です。</div>" +
